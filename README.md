@@ -37,7 +37,7 @@ CanonTalk's core, well-tested strength is **real-time bidirectional captioning**
 
 **Only tested on macOS.** That said, most of the codebase isn't macOS-specific — PySide6, `sounddevice`/PortAudio, and `keyring` are all cross-platform, so a port isn't a rewrite.
 
-The one real wall is [BlackHole](https://existential.audio/blackhole/) itself, which is macOS-only. Windows has equivalents (VB-CABLE, VoiceMeeter) and Linux typically doesn't need a third-party driver at all (PipeWire/PulseAudio loopback is built in). Since CanonTalk's device dropdowns list whatever your OS reports rather than filtering to devices named "BlackHole," installing one of those and picking it manually would likely work — but this is untested, the UI labels still say "BlackHole" specifically, and the auto-detect convenience feature only recognizes that name. PRs that generalize this are welcome.
+The one real wall is [BlackHole](https://existential.audio/blackhole/) itself, which is macOS-only. Windows has equivalents (VB-CABLE, VoiceMeeter) and Linux typically doesn't need a third-party driver at all (PipeWire/PulseAudio loopback is built in). Since CanonTalk's device dropdowns list whatever your OS reports rather than filtering to devices named "BlackHole," installing one of those and picking it manually would likely work — but this is untested, the UI labels still say "BlackHole" specifically, and the auto-detect convenience feature only recognizes that name. If someone wants to send a PR generalizing this, I'll take a look when I get a chance — no promises on turnaround, this is a hobby project.
 
 ## Setup
 
