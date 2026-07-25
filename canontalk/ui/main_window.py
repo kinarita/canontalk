@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from canontalk import config
+from canontalk import __version__, config
 from canontalk.audio.capture import AudioCapture
 from canontalk.audio.devices import (
     guess_blackhole,
@@ -157,6 +157,10 @@ QFrame#card {
 QLabel#status {
     font-size: 13px;
     color: #8E8E93;
+}
+QLabel#versionLabel {
+    font-size: 11px;
+    color: #C7C7CC;
 }
 QScrollArea#captionScroll {
     border: none;
@@ -729,6 +733,9 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(privacy_card)
 
         close_row = QHBoxLayout()
+        version_label = QLabel(f"v{__version__}")
+        version_label.setObjectName("versionLabel")
+        close_row.addWidget(version_label)
         close_row.addStretch(1)
         close_button = QPushButton()
         self._tr_widget(close_button, "close_button")
