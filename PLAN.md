@@ -339,3 +339,89 @@
   エンジンごとに異なるサンプルレートを受け取れるよう引数化してある。
 - 字幕は認識・翻訳のテキストデルタが高頻度で届くため、UIへの反映は220ms間隔で
   間引いている（`MainWindow._flush_captions`）。音声再生のタイミングには影響しない。
+
+## テストカバレッジ調査メモ
+
+fountain経由でのタスク実行フロー（worktree起動・ログ配信・コストダッシュボード
+反映）を初めて確認するための調査タスクとして、README.md・CLAUDE.md・PLAN.mdと
+既存テスト4本（`tests/test_base_translator.py`, `test_devices.py`,
+`test_languages.py`, `test_strings.py`、計18件）を、`canontalk/`配下の実装
+（特に`translate/`・`audio/`・`ui/`）と突き合わせた記録。コード変更は行っていない。
+
+テストはこのタスク用worktreeに`.venv`が存在しなかったため、メインチェックアウト
+（`/Users/ten/canontalk/.venv`）のPythonをこのworktreeの`tests/`に向けて実行し、
+18件全てPASSを確認した（`.venv`の追加インストール・再構築は行わず、既存環境を
+そのまま利用）。
+
+### 既存テストの対象
+- `test_base_translator.py`: `BaseTranslatorWorker`の文区切り確定ロジック
+  （`_emit_transcript`/`_should_commit_sentence`）と自動再接続ロジック
+  （`_run_with_reconnect`/`_race_send_recv_stop`）
+- `test_devices.py`: `audio/devices.py`のデバイス名サニタイズ・BlackHole/
+  既定マイク/既定出力の推測ロジック
+- `test_languages.py`: `translate/languages.py`の言語名解決・言語一覧の整形
+- `test_strings.py`: `ui/strings.py`の`tr()`のフォールバック挙動
+
+### テストが薄い/存在しない箇所
+
+1. **`canontalk/audio/resample.py`（テストなし）** — `resample_int16`・
+   `rms_level`は外部依存のない純粋な数値関数（numpy計算のみ）で、
+   モック不要のまま最もテストしやすい部類にもかかわらず1件もテストがない。
+2. **`canontalk/config.py`（テストなし）** — `save_api_key`/`load_api_key`/
+   `save_preferences`/`load_preferences`が未テスト。`keyring`をモックする
+   か、フォールバックパス（`_FALLBACK_DIR`/`_PREFS_FILE`）を`monkeypatch`で
+   `tmp_path`に差し替えれば容易にテスト可能（keyring利用不可時の
+   フォールバック分岐や、prefs JSONが壊れている場合に空dictへフォール
+   バックする挙動などが未検証）。
+3. **`canontalk/session_log.py`（テストなし）** — `SessionLog`はファイルI/O
+   のみに依存する小さいクラスで、`tmp_path`を使えば`ensure_started()`の
+   遅延ファイル生成、`enabled=False`時の無処理、`reset()`後に新しい
+   会話ファイルへ切り替わる挙動などが容易にテストできる状態だが未着手。
+4. **`canontalk/translate/openai_realtime.py`（`_handle_event`等が未テスト）**
+   — `_parse_event`/`_handle_event`は実際のWebSocket接続なしに、イベント
+   dictを直接渡すだけでテストできる純粋ロジック（`session.output_audio.delta`
+   → `_emit_audio`呼び出し、`session.closed`→`True`を返し`_mark_turn_complete`
+   を呼ぶ、`error`イベント→`error_occurred`をemit、等）。PLAN.md本文にも
+   「自分の発言側の字幕が常に空になる実バグ」等、過去に実接続で発覚した
+   不具合の記録があり回帰しやすい箇所だが、単体テストでは押さえられていない。
+5. **`canontalk/translate/google_live.py`（`_receiver`が未テスト）** —
+   `session.receive()`を疑似的なasyncジェネレータに差し替えれば、
+   `input_transcription`/`output_transcription`の取り出しや
+   `turn_complete`時の`_mark_turn_complete()`呼び出しをテストできるが未着手。
+6. **`canontalk/audio/capture.py`・`playback.py`（テストなし）** —
+   `sounddevice`のストリームに依存するため実機なしでの検証はハードルが
+   あるが、`AudioPlayback._callback`のプリバッファ/ジッターバッファ判定・
+   キュー枯渇時のフェードイン/フェードアウト処理・`AudioCapture._callback`
+   のリサンプリング分岐は、`sd.InputStream`/`OutputStream`をモックして
+   コールバックを直接呼び出せばロジック単体としてテスト可能な作り。
+7. **`canontalk/ui/level_slider.py`（テストなし）** — `LevelSlider.set_level`
+   のクランプ（0.0〜1.0）や`_animate`の減衰計算は描画（`paintEvent`）を
+   伴わずにテストできるが未着手。
+8. **`canontalk/ui/main_window.py`（テストなし、1740行）** — CLAUDE.md/
+   PLAN.mdの既存方針どおり、UIウィジェット・実際の音声/ネットワークを
+   伴う結合テストは意図的に対象外（スクリーンショットによる手動確認で
+   代替）であり、この方針自体は妥当と考えられる。ただしこのファイルには
+   `_entry_display_texts`/`_speaker_label_html`/`_format_bubble_html`/
+   `_format_ticker_html`/`_font_sizes`（`CAPTION_FONT_SCALES`参照）のような、
+   描画を伴わない文字列整形寄りのロジックも`MainWindow`のメソッドとして
+   埋め込まれている。これらは`QApplication`上で`MainWindow`をインスタンス化
+   すればテスト可能なはずだが、現状1件も対象になっていない
+   （モジュール直下の独立関数が存在せず、全てクラスメソッドという構造も
+   テストしにくさの一因）。
+9. **`canontalk/ui/strings.py`（部分的）** — `tr()`のフォールバック挙動は
+   4件テスト済みだが、`_STRINGS`内の全キーについて日本語・英語両方の
+   訳文が揃っているか（片方だけ登録漏れがないか）を横断的に検証する
+   網羅的テストはない。
+10. **`canontalk/audio/devices.py`（部分的）** — `refresh_devices`・
+    `guess_blackhole`・`guess_default_mic`・`guess_default_output`は
+    テスト済みだが、単純なフィルタである`list_input_devices`/
+    `list_output_devices`は直接のテスト対象になっていない（優先度は低い）。
+
+### 所感
+現状のテストは「過去に実機デバッグで見つかった回帰しやすいロジック」
+（文区切り確定・自動再接続・デバイス名サニタイズ・多言語/多言語UI文言）
+を狙い撃ちして書かれており、その意図は一貫している。一方で、同程度に
+外部依存なくテストできるはずの`resample.py`・`config.py`・
+`session_log.py`・`openai_realtime.py`の`_handle_event`のようなロジックが
+手つかずのまま残っており、次にテストを追加するならこのあたりが
+費用対効果の高い候補になりそうである。
